@@ -12,16 +12,18 @@ static int audioCb(void *d, int len, int, float **, int nout, float **out) { if 
 Engine::Engine(bool offline, QObject *p) : QObject(p) {
     fluid_set_log_function(FLUID_WARN, nullptr, nullptr); fluid_set_log_function(FLUID_INFO, nullptr, nullptr);
     m_set = new_fluid_settings(); fluid_settings_setint(m_set, "synth.midi-channels", 256); fluid_settings_setint(m_set, "synth.polyphony", 512); fluid_settings_setint(m_set, "synth.audio-channels", kBus); fluid_settings_setint(m_set, "synth.audio-groups", kBus); fluid_settings_setnum(m_set, "synth.gain", .42); fluid_settings_setnum(m_set, "synth.sample-rate", m_rate); fluid_settings_setint(m_set, "synth.cpu-cores", offline ? 1 : 2);
-    fluid_settings_setint(m_set, "audio.period-size", 256); fluid_settings_setint(m_set, "audio.periods", 3); m_syn = new_fluid_synth(m_set);
+    m_syn = new_fluid_synth(m_set);
     for (auto &f : gmSoundfonts()) if ((m_sf = sfload(f, true)) >= 0) break;
     if (m_sf < 0) { m_error = "No encontré el banco de sonidos General MIDI (en Fedora: fluid-soundfont-gm)."; return; }
     fluid_synth_set_channel_type(m_syn, kClick, CHANNEL_TYPE_DRUM); fluid_synth_program_select(m_syn, kClick, m_sf, 128, 0); m_buf.resize(size_t(64 * (kBus * 2 + 8)));
     if (offline) return;
-    for (const char *d : audioDrivers()) { if (fluid_settings_setstr(m_set, "audio.driver", d) != FLUID_OK) continue; if ((m_driver = new_fluid_audio_driver2(m_set, audioCb, this))) break; }
+    // La salida es estéreo y lleva su propia configuración: en Windows no acepta las ranuras internas del sintetizador.
+    m_out = new_fluid_settings(); fluid_settings_setnum(m_out, "synth.sample-rate", m_rate); fluid_settings_setint(m_out, "audio.period-size", 256); fluid_settings_setint(m_out, "audio.periods", 3);
+    for (const char *d : audioDrivers()) { if (fluid_settings_setstr(m_out, "audio.driver", d) != FLUID_OK) continue; if ((m_driver = new_fluid_audio_driver2(m_out, audioCb, this))) break; }
     if (!m_driver) m_error = "No pude abrir la salida de audio.";
 }
 int Engine::sfload(const QString &f, bool reset) { for (auto &p : nativePaths(f)) if (const int id = fluid_synth_sfload(m_syn, p.constData(), reset); id >= 0) return id; return -1; }
-Engine::~Engine() { if (m_driver) delete_fluid_audio_driver(m_driver); if (m_syn) delete_fluid_synth(m_syn); if (m_set) delete_fluid_settings(m_set); }
+Engine::~Engine() { if (m_driver) delete_fluid_audio_driver(m_driver); if (m_syn) delete_fluid_synth(m_syn); if (m_set) delete_fluid_settings(m_set); if (m_out) delete_fluid_settings(m_out); }
 // ---------- Pistas ----------
 bool Engine::Bus::fits(const Track &t) const { if (int(chains.size()) != t.sounds.size()) return false; for (size_t i = 0; i < chains.size(); ++i) if (!chains[i]->matches(t.sounds[i].chain)) return false; return true; }
 void Engine::Bus::set(const Track &t) {

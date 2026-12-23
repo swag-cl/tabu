@@ -38,7 +38,7 @@ signals:
     void finished();
 private:
     void apply(const Ev &), silence(), program(), banks(const Score &); std::map<QString, int> m_rse; quint32 m_rnd = 1;
-    fluid_settings_t *m_set = nullptr; fluid_synth_t *m_syn = nullptr; fluid_audio_driver_t *m_driver = nullptr; int m_sf = -1; QString m_error;
+    fluid_settings_t *m_set = nullptr, *m_out = nullptr; fluid_synth_t *m_syn = nullptr; fluid_audio_driver_t *m_driver = nullptr; int m_sf = -1; QString m_error;
     AudioVoice m_audio; std::shared_ptr<const Pcm> m_pcm; std::atomic<bool> m_synced{false};
     // Cada pista suena por separado para pasar por sus efectos, su ecualizador y su volumen, en ese orden.
     struct Bus {
