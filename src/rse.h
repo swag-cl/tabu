@@ -1,11 +1,13 @@
-// Bancos RSE de Guitar Pro 5 que aporte la persona: lee los .fsb con su .ini y los arma como SoundFont para el motor.
-// Tabú no los incluye ni los guarda dentro de las canciones.
+// Bancos de instrumentos: los libres (freebanks.h) y los RSE de Guitar Pro 5 que aporte la persona, que se leen de sus .fsb y se arman como SoundFont.
+// Los RSE no se incluyen ni se guardan dentro de las canciones.
 #pragma once
 #include "model.h"
 enum RseArt { RseNormal, RsePalmMute, RseDead, RseHarmonic, RseHopo, RseArts };
 struct RseBank {
     QString id, name, fsb;   // «027_1_002», «Les Paul Electric Guitar»
     bool drum = false; int program = 0; QList<int> also; QList<int> opens;  // nota al aire de cada cuerda, de la más aguda a la más grave; vacío si no distingue cuerdas
+    QString sf2; double db = 0;                                              // bancos libres: archivo listo y ajuste de volumen
+    bool has(int key) const;                                                 // baterías: si trae esa tecla
     int preset(int pitch, int art) const;                                    // pitch: afinación de la cuerda
     double trim() const;                                                     // iguala el volumen con el banco General MIDI
 };

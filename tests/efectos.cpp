@@ -14,9 +14,10 @@ static Sig pluck(double level) {  // cuerdas pulsadas: un acorde y luego notas s
 }
 static double rms(const Sig &s) { double e = 0; for (size_t i = 0; i < s.l.size(); ++i) e += s.l[i] * s.l[i] + s.r[i] * s.r[i]; return std::sqrt(e / s.l.size() / 2); }
 static bool run(FxChain &c, Sig &s, float *peak) { bool ok = true; for (size_t i = 0; i + 64 <= s.l.size(); i += 64) c.run(&s.l[i], &s.r[i], 64); for (size_t i = 0; i < s.l.size(); ++i) { ok &= std::isfinite(s.l[i]) && std::isfinite(s.r[i]); *peak = std::max({*peak, std::abs(s.l[i]), std::abs(s.r[i])}); } return ok; }
-int main() {
+int main(int argc, char **) {  // con un argumento cualquiera no exige rapidez (equipos compartidos)
+    const bool slow = argc > 1;
     int fails = 0; const Sig in = pluck(.06); const double base = rms(in); printf("%-26s %8s %7s %8s\n", "efecto", "nivel", "pico", "CPU");
-    auto test = [&](const QString &name, const QList<Fx> &c, bool level) { Sig s = in; FxChain ch(c); float pk = 0; QElapsedTimer t; t.start(); const bool ok = run(ch, s, &pk); const double cpu = t.nsecsElapsed() / 4e9 * 100, db = 20 * std::log10(rms(s) / base + 1e-9); const bool bad = !ok || (level && (db < -9 || db > 9)) || cpu > 6; printf("%-26s %+6.1f dB %6.2f %6.2f %%%s\n", qPrintable(name), db, pk, cpu, bad ? "  <<<" : ""); fails += bad; };
+    auto test = [&](const QString &name, const QList<Fx> &c, bool level) { Sig s = in; FxChain ch(c); float pk = 0; QElapsedTimer t; t.start(); const bool ok = run(ch, s, &pk); const double cpu = t.nsecsElapsed() / 4e9 * 100, db = 20 * std::log10(rms(s) / base + 1e-9); const bool bad = !ok || (level && (db < -9 || db > 9)) || (!slow && cpu > 6); printf("%-26s %+6.1f dB %6.2f %6.2f %%%s\n", qPrintable(name), db, pk, cpu, bad ? "  <<<" : ""); fails += bad; };
     for (auto &d : fxCatalog()) test(d.name, {makeFx(d.id)}, true);
     printf("\n"); for (auto &p : fxPresets()) test(p.name, p.chain, true);
     std::mt19937 g(3); std::uniform_real_distribution<double> u(0, 1); int n = 0;

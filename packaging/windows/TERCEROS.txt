@@ -1,0 +1,15 @@
+Tabú es software libre (GPL-3.0 o posterior). Código: https://github.com/swag-cl/tabu
+
+Este paquete incluye, cada uno con su licencia:
+
+- Qt 6 (LGPL-3.0): https://code.qt.io
+- FluidSynth (LGPL-2.1 o posterior): https://github.com/FluidSynth/fluidsynth
+- Rubber Band (GPL-2.0 o posterior): https://breakfastquay.com/rubberband
+- Las bibliotecas de MSYS2 que necesitan los anteriores. Código y recetas: https://packages.msys2.org
+- FFmpeg, compilación «essentials» de gyan.dev (GPL-3.0). Código: https://ffmpeg.org y https://www.gyan.dev/ffmpeg/builds
+- innoextract 1.9, de Daniel Scharrer (licencia zlib): https://constexpr.org/innoextract
+- FluidR3 GM, de Frank Wen (MIT; ver FluidR3.txt)
+- Bravura, de Steinberg (SIL OFL 1.1; ver Bravura.txt)
+- Iconos Breeze, de KDE (LGPL-3.0 o posterior): https://invent.kde.org/frameworks/breeze-icons
+
+Guitar Pro es una marca de Arobas Music. Tabú no tiene relación con ellos.

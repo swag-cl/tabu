@@ -49,6 +49,7 @@ private:
         bool fits(const Track &) const; void set(const Track &); int program(int p) const; void run(float *l, float *r, int n, double qpm);
     };
     static constexpr int kBus = 32, kOwn = kBus - 1;  // la última ranura es del metrónomo
+    int sfload(const QString &file, bool reset); void hit(const Bus &, int chan, bool drum, int key, int vel);
     void pick(const Bus &, int chan, bool drum, int gm, int art);
     void route(const Score &), gains(Bus &, float *l, float *r, int n);
     std::vector<std::unique_ptr<Bus>> m_bus; std::vector<int> m_phys; std::vector<std::vector<int>> m_slotTracks; FxChain m_master; QList<Fx> m_masterSpec; std::unique_ptr<FxUnit> m_filter; int m_filterKind = 6; std::vector<float> m_buf;

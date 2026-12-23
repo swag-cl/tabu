@@ -1,0 +1,86 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  FFMPEG: 9.1
+  FFMPEG_SHA: b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd
+  GM_SHA: cfee6882170b320b2e3d0c14dabc7c3c1e4d5c05ce83a75b0aa1957055f3b4bc
+  GM_LIC_SHA: 8ef830b65c97a976b86e34bb5fde08d99dfb1db13c4149b5b20bc837ac6c4568
+  INNO_SHA: 6989342c9b026a00a72a38f23b62a8e6a22cc5de69805cf47d68ac2fec993065
+jobs:
+  compilar:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            unzip xz
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-ntldd
+            mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-svg mingw-w64-ucrt-x86_64-qt6-tools mingw-w64-ucrt-x86_64-qt6-translations
+            mingw-w64-ucrt-x86_64-fluidsynth mingw-w64-ucrt-x86_64-rubberband mingw-w64-ucrt-x86_64-xz mingw-w64-ucrt-x86_64-zlib
+      - name: Compilar
+        run: |
+          cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Reunir el paquete
+        run: bash packaging/windows/paquete.sh build paquete
+      - name: Pruebas del código
+        run: |
+          export TABU_SOUNDFONT="$(cygpath -m "$PWD/paquete/soundfonts/FluidR3_GM.sf2")" QT_QPA_PLATFORM=offscreen
+          ./build/prueba-libres.exe
+          ./build/prueba-efectos.exe sin-reloj
+          ./build/prueba-azar.exe 7 25
+      - name: Armar el instalador
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path CMakeLists.txt -Pattern 'VERSION (\d+\.\d+\.\d+) LANGUAGES').Matches[0].Groups[1].Value
+          "VERSION=$v" >> $env:GITHUB_ENV
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          & $iscc /Qp "/DVersion=$v" "/DOrigen=$PWD\paquete" "/O$PWD\salida" packaging\windows\instalador.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem salida
+      - name: Instalar y probar como una persona cualquiera
+        shell: pwsh
+        run: pwsh -File packaging/windows/probar.ps1 -Instalador "salida\Tabu-$env:VERSION-Windows.exe" -Salida prueba
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prueba
+          path: prueba
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador
+          path: salida
+          compression-level: 0
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: compilar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: instalador
+          path: salida
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd salida && sha256sum *.exe > SHA256.txt)
+          gh release create "$GITHUB_REF_NAME" salida/* --verify-tag --latest --title "Tabú ${GITHUB_REF_NAME#v}" --notes-file docs/NOVEDADES.md

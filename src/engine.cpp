@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "platform.h"
 #include <QDataStream>
 #include <chrono>
 #include <QFile>
@@ -12,13 +13,14 @@ Engine::Engine(bool offline, QObject *p) : QObject(p) {
     fluid_set_log_function(FLUID_WARN, nullptr, nullptr); fluid_set_log_function(FLUID_INFO, nullptr, nullptr);
     m_set = new_fluid_settings(); fluid_settings_setint(m_set, "synth.midi-channels", 256); fluid_settings_setint(m_set, "synth.polyphony", 512); fluid_settings_setint(m_set, "synth.audio-channels", kBus); fluid_settings_setint(m_set, "synth.audio-groups", kBus); fluid_settings_setnum(m_set, "synth.gain", .42); fluid_settings_setnum(m_set, "synth.sample-rate", m_rate); fluid_settings_setint(m_set, "synth.cpu-cores", offline ? 1 : 2);
     fluid_settings_setint(m_set, "audio.period-size", 256); fluid_settings_setint(m_set, "audio.periods", 3); m_syn = new_fluid_synth(m_set);
-    for (const char *f : {qgetenv("TABU_SOUNDFONT").constData(), "/usr/share/soundfonts/default.sf2", "/usr/share/soundfonts/FluidR3_GM.sf2", "/usr/share/sounds/sf2/FluidR3_GM.sf2", "/usr/share/soundfonts/default.sf3"}) if (f && *f && QFile::exists(f) && (m_sf = fluid_synth_sfload(m_syn, f, 1)) >= 0) break;
-    if (m_sf < 0) { m_error = "No encontré un banco de sonidos. Instala fluid-soundfont-gm."; return; }
+    for (auto &f : gmSoundfonts()) if ((m_sf = sfload(f, true)) >= 0) break;
+    if (m_sf < 0) { m_error = "No encontré el banco de sonidos General MIDI (en Fedora: fluid-soundfont-gm)."; return; }
     fluid_synth_set_channel_type(m_syn, kClick, CHANNEL_TYPE_DRUM); fluid_synth_program_select(m_syn, kClick, m_sf, 128, 0); m_buf.resize(size_t(64 * (kBus * 2 + 8)));
     if (offline) return;
-    for (const char *d : {"pipewire", "pulseaudio", "alsa"}) { if (fluid_settings_setstr(m_set, "audio.driver", d) != FLUID_OK) continue; if ((m_driver = new_fluid_audio_driver2(m_set, audioCb, this))) break; }
+    for (const char *d : audioDrivers()) { if (fluid_settings_setstr(m_set, "audio.driver", d) != FLUID_OK) continue; if ((m_driver = new_fluid_audio_driver2(m_set, audioCb, this))) break; }
     if (!m_driver) m_error = "No pude abrir la salida de audio.";
 }
+int Engine::sfload(const QString &f, bool reset) { for (auto &p : nativePaths(f)) if (const int id = fluid_synth_sfload(m_syn, p.constData(), reset); id >= 0) return id; return -1; }
 Engine::~Engine() { if (m_driver) delete_fluid_audio_driver(m_driver); if (m_syn) delete_fluid_synth(m_syn); if (m_set) delete_fluid_settings(m_set); }
 // ---------- Pistas ----------
 bool Engine::Bus::fits(const Track &t) const { if (int(chains.size()) != t.sounds.size()) return false; for (size_t i = 0; i < chains.size(); ++i) if (!chains[i]->matches(t.sounds[i].chain)) return false; return true; }
@@ -52,11 +54,15 @@ void Engine::route(const Score &s) {
     for (int t = own; t < nt; ++t) { const int k = t - own, sl = qMin(kOwn - 1, slot + k / 8), ch = sl + 32 * (k % 8); for (int c : of[t]) m_phys[c] = ch; m_slotTracks[sl].push_back(t); }  // con muchísimas pistas, las últimas comparten ranura y no llevan efectos
 }
 void Engine::banks(const Score &s) {
-    if (m_sf < 0) return; for (auto &t : s.tracks) for (auto &so : t.sounds) if (auto *b = rseFor(so, t.perc, t.style); b && !m_rse.count(b->id)) { QString e; const QString f = rseSoundfont(*b, &e); const int id = f.isEmpty() ? -1 : fluid_synth_sfload(m_syn, QFile::encodeName(f).constData(), 0); m_rse[b->id] = id; if (id < 0) qWarning("%s", qPrintable(e.isEmpty() ? "No pude cargar " + f : e)); }
+    if (m_sf < 0) return; for (auto &t : s.tracks) for (auto &so : t.sounds) if (auto *b = rseFor(so, t.perc, t.style); b && !m_rse.count(b->id)) { QString e; const QString f = rseSoundfont(*b, &e); const int id = f.isEmpty() ? -1 : sfload(f, false); m_rse[b->id] = id; if (id < 0) qWarning("%s", qPrintable(e.isEmpty() ? "No pude cargar " + f : e)); }
 }
 void Engine::pick(const Bus &b, int c, bool drum, int gm, int art) {
     int sf = m_sf, bk = drum ? 128 : 0, pr = drum ? 0 : b.lanes.empty() ? gm : b.program(gm); if (auto *u = b.rseSrc(); u && u->bank.drum == drum) { sf = u->sf; bk = 0; pr = drum ? 0 : u->bank.preset(art >> 3, (art & 7) == RseNormal && gm == 28 ? RsePalmMute : art & 7); }
     int a, k, p; fluid_synth_get_program(m_syn, c, &a, &k, &p); if (a != sf || k != bk || p != pr) fluid_synth_program_select(m_syn, c, sf, bk, pr);
+}
+// La batería libre no trae percusión menor: esas teclas suenan con el banco general.
+void Engine::hit(const Bus &b, int c, bool drum, int key, int vel) {
+    auto *u = b.rseSrc(); const bool lack = drum && u && u->bank.drum && !u->bank.has(key); if (lack) fluid_synth_program_select(m_syn, c, m_sf, 128, 0); fluid_synth_noteon(m_syn, c, key, vel); if (lack) pick(b, c, true, 0, 0);
 }
 void Engine::program() {
     for (size_t i = 0; i < m_perf->chans.size(); ++i) { auto &h = m_perf->chans[i]; const int c = phys(i); auto &b = *m_bus[h.track]; const bool own = !b.lanes.empty(); fluid_synth_set_channel_type(m_syn, c, h.drum ? CHANNEL_TYPE_DRUM : CHANNEL_TYPE_MELODIC); pick(b, c, h.drum, h.program, 0); fluid_synth_pitch_wheel_sens(m_syn, c, 12); fluid_synth_pitch_bend(m_syn, c, 8192); fluid_synth_cc(m_syn, c, 11, 127);
@@ -103,7 +109,7 @@ void Engine::setLoop(bool on, double a, double b) { std::lock_guard g(m_mx); m_l
 void Engine::apply(const Ev &e) {
     if (e.track >= m_bus.size()) return; auto &b = *m_bus[e.track]; const int c = phys(e.chan);
     switch (e.type) {
-        case Ev::On: if (b.audible) { if (b.rseSrc() && !b.src[b.sound].bank.drum) { m_rnd = m_rnd * 1664525u + 1013904223u; fluid_synth_set_gen(m_syn, c, GEN_FINETUNE, float(int(m_rnd >> 24) % 7 - 3)); } fluid_synth_noteon(m_syn, c, e.a, e.b); } break; case Ev::Off: fluid_synth_noteoff(m_syn, c, e.a); break; case Ev::Bend: fluid_synth_pitch_bend(m_syn, c, e.a); break; case Ev::Expr: fluid_synth_cc(m_syn, c, 11, e.a); break;
+        case Ev::On: if (b.audible) { if (auto *u = b.rseSrc(); u && !u->bank.drum && u->bank.program >= 24) { m_rnd = m_rnd * 1664525u + 1013904223u; fluid_synth_set_gen(m_syn, c, GEN_FINETUNE, float(int(m_rnd >> 24) % 7 - 3)); } hit(b, c, m_perf->chans[e.chan].drum, e.a, e.b); } break; case Ev::Off: fluid_synth_noteoff(m_syn, c, e.a); break; case Ev::Bend: fluid_synth_pitch_bend(m_syn, c, e.a); break; case Ev::Expr: fluid_synth_cc(m_syn, c, 11, e.a); break;
         case Ev::Program: pick(b, c, false, e.a, e.b); break;
         case Ev::Sound: { b.sound = qBound(0, int(e.a), int(b.chains.size()) - 1); const float send = !b.lanes.empty() && b.rse && !b.chains[b.sound]->empty() ? -1000.f : 0.f; for (size_t k = 0; k < m_perf->chans.size(); ++k) if (m_perf->chans[k].track == e.track) { fluid_synth_set_gen(m_syn, phys(k), GEN_REVERBSEND, send); fluid_synth_set_gen(m_syn, phys(k), GEN_CHORUSSEND, send); if (!b.rseSrc()) fluid_synth_set_gen(m_syn, phys(k), GEN_FINETUNE, 0); if (m_perf->chans[k].drum) pick(b, phys(k), true, 0, 0); } break; }
         case Ev::Vol: b.vol = e.a / 10000.0; if (b.lanes.empty()) fluid_synth_cc(m_syn, c, 7, b.audible ? qRound(std::sqrt(b.vol) * 127) : 0); break; case Ev::Pan: b.pan = e.a / 10000.0; if (b.lanes.empty()) fluid_synth_cc(m_syn, c, 10, qRound(b.pan * 127)); break;
@@ -111,7 +117,7 @@ void Engine::apply(const Ev &e) {
 }
 void Engine::preview(int track, int key, int sound) {
     std::lock_guard g(m_mx); if (m_playing || !m_perf || m_sf < 0 || track >= int(m_bus.size())) return;
-    for (size_t i = 0; i < m_perf->chans.size(); ++i) if (m_perf->chans[i].track == track) { auto &b = *m_bus[track]; auto &h = m_perf->chans[i]; const int c = phys(i); fluid_synth_all_notes_off(m_syn, c); if (sound >= 0) apply({0, Ev::Sound, quint16(i), qint16(sound), 0, quint16(track)}); if (!h.drum) pick(b, c, false, sound >= 0 && sound < int(b.gm.size()) ? b.gm[sound] : h.program, qMax(0, key - 3) << 3); fluid_synth_cc(m_syn, c, 11, 127); fluid_synth_noteon(m_syn, c, key, 90); return; }
+    for (size_t i = 0; i < m_perf->chans.size(); ++i) if (m_perf->chans[i].track == track) { auto &b = *m_bus[track]; auto &h = m_perf->chans[i]; const int c = phys(i); fluid_synth_all_notes_off(m_syn, c); if (sound >= 0) apply({0, Ev::Sound, quint16(i), qint16(sound), 0, quint16(track)}); if (!h.drum) pick(b, c, false, sound >= 0 && sound < int(b.gm.size()) ? b.gm[sound] : h.program, qMax(0, key - 3) << 3); fluid_synth_cc(m_syn, c, 11, 127); hit(b, c, h.drum, key, 90); return; }
 }
 void Engine::render(float *L, float *R, int n) {
     std::unique_lock g(m_mx, std::chrono::milliseconds(3)); if (!g.owns_lock()) { std::fill(L, L + n, 0.f); std::fill(R, R + n, 0.f); return; }

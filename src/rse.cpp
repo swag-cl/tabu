@@ -1,4 +1,6 @@
 #include "rse.h"
+#include "freebanks.h"
+#include "platform.h"
 #include <QDataStream>
 #include <QDir>
 #include <QDirIterator>
@@ -22,12 +24,14 @@ static QString value(const Ini &i, const QString &sec, const QString &k) { for (
 QString rseDir() { const QString e = qEnvironmentVariable("TABU_RSE"); return e.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/rse" : e; }
 const QList<RseBank> &rseBanks(bool reload) {
     static QList<RseBank> l; static bool done = false; if (done && !reload) return l; done = true; l.clear(); static const QRegularExpression re("^(\\d{3})_(\\d)_\\d{3}$"); const QDir d(rseDir());
-    for (auto &f : d.entryInfoList({"*.fsb"}, QDir::Files, QDir::Name)) { const auto m = re.match(f.completeBaseName()); const QString ini = f.path() + "/" + f.completeBaseName() + ".ini"; if (!m.hasMatch() || !QFile::exists(ini)) continue; RseBank b; b.id = f.completeBaseName(); b.fsb = f.filePath(); b.program = m.captured(1).toInt(); b.drum = b.program == 128; if (b.program > 128) continue; const Ini i = readIni(ini); b.name = value(i, "INFO", "name"); if (b.name.isEmpty()) b.name = b.id; for (auto &x : value(i, "INSTRUMENT", "conx").split(';', Qt::SkipEmptyParts)) b.also << x.toInt();
+    for (auto &f : d.entryInfoList({"*.fsb"}, QDir::Files, QDir::Name)) { const auto m = re.match(f.completeBaseName()); const QString ini = f.path() + "/" + f.completeBaseName() + ".ini"; if (!m.hasMatch() || !QFile::exists(ini)) continue; RseBank b; b.id = f.completeBaseName(); b.fsb = f.filePath(); b.program = m.captured(1).toInt(); b.drum = b.program == 128; if (b.program > 128) continue; const Ini i = readIni(ini); b.name = value(i, "INFO", "name"); if (b.name.isEmpty()) b.name = b.id; if (b.program == 34) b.name += " con púa"; if (b.program == 36) b.name += " con slap"; for (auto &x : value(i, "INSTRUMENT", "conx").split(';', Qt::SkipEmptyParts)) b.also << x.toInt();
         QMap<int, int> low; for (auto &x : i.value("REGION")) if (const auto p = x.first.split('_'); p.size() == 3 && p[1] == "8") { const int s = p[0].toInt(), n = p[2].toInt(); if (s >= 1 && s <= 12) low[s] = low.contains(s) ? qMin(low[s], n) : n; } b.opens = low.values(); if (b.opens.size() * RseArts > 127) continue; l << b; }
+    for (auto &f : freeBanks()) if (f.installed()) { RseBank b; b.id = "libre-" + f.id; b.name = f.name; b.program = f.program; b.also = f.also; b.drum = f.program == 128; b.sf2 = f.path(); b.db = f.db; l << b; }
     return l;
 }
 const RseBank *rseFind(const QString &id) { for (auto &b : rseBanks()) if (b.id == id) return &b; return nullptr; }
-int RseBank::preset(int pitch, int art) const { int s = 0; for (int i = 1; i < opens.size(); ++i) if (std::abs(opens[i] - pitch) < std::abs(opens[s] - pitch)) s = i; return s * RseArts + qBound(0, art, RseArts - 1); }
+bool RseBank::has(int key) const { return !drum || sf2.isEmpty() || freeDrumKeys().contains(key); }
+int RseBank::preset(int pitch, int art) const { if (!sf2.isEmpty() && program < 24) return 0; int s = 0; for (int i = 1; i < opens.size(); ++i) if (std::abs(opens[i] - pitch) < std::abs(opens[s] - pitch)) s = i; return s * RseArts + qBound(0, art, RseArts - 1); }
 const RseBank *rseFor(const Sound &s, bool perc, const QString &style) {
     if (s.bank == "gm") return nullptr; if (!s.bank.isEmpty()) if (auto *b = rseFind(s.bank); b && b->drum == perc) return b;
     static const QMap<int, QStringList> pref{{24, {"024_1_001"}}, {25, {"025_1_001"}}, {27, {"027_1_001"}}, {28, {"027_1_001"}}, {29, {"027_1_002"}}, {30, {"027_1_002"}}, {33, {"033_2_004", "033_1_001"}}, {128, {"128_0_001"}}};
@@ -64,6 +68,7 @@ struct Level { int layer; double gain; };
 static Level level(const Ini &ini, const QString &k, int def) { const auto p = value(ini, "VOLUME", k).split('*'); if (p.size() != 2) return {def, 1}; const int d = kDyn.indexOf(p[0]); return {d >= 0 ? d + 1 : p[0] == "pm" ? 9 : p[0] == "x" ? 10 : p[0] == "h" ? 11 : def, qBound(.01, p[1].toDouble(), 4.0)}; }
 
 QString rseSoundfont(const RseBank &b, QString *err) {
+    if (!b.sf2.isEmpty()) return b.sf2;
     const QFileInfo fi(b.fsb), ii(fi.path() + "/" + b.id + ".ini"); const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/rse"; const QString out = QString("%1/%2-v2-%3-%4.sf2").arg(dir, b.id).arg(fi.size() + ii.size(), 0, 36).arg(qMax(fi.lastModified(), ii.lastModified()).toSecsSinceEpoch(), 0, 36); if (QFile::exists(out)) return out; if (!QDir().mkpath(dir)) { *err = "No pude crear " + dir; return {}; }
     const Ini ini = readIni(ii.filePath()); const QList<Smp> sm = readFsb(b.fsb, err); if (sm.isEmpty()) return {}; QMap<int, Level> dyn; double top = 0; for (int i = 0; i < 8; ++i) { dyn[i] = level(ini, kDyn[i], i + 1); top = qMax(top, dyn[i].gain); } QList<Prog> pr;
     auto find = [&](int string, int layer) { QList<int> r; for (int i = 0; i < sm.size(); ++i) if (sm[i].string == string && sm[i].layer == layer) r << i; std::sort(r.begin(), r.end(), [&](int x, int y) { return sm[x].note < sm[y].note; }); return r; };
@@ -86,11 +91,11 @@ QString rseSoundfont(const RseBank &b, QString *err) {
     }
     for (auto &old : QDir(dir).entryList({b.id + "-*.sf2"}, QDir::Files)) QFile::remove(dir + "/" + old); return writeSf2(out, b.name, sm, pr, err) ? out : QString();
 }
-double RseBank::trim() const { static const QMap<QString, double> db{{"024_1_001", 6.7}, {"024_1_002", 4.7}, {"025_1_001", 3.5}, {"025_1_002", 3.6}, {"026_1_001", -2.4}, {"027_1_001", 2.8}, {"027_1_002", .2}, {"033_1_001", -3.2}, {"033_2_002", -4.7}, {"033_2_003", -5.1}, {"033_2_004", -7.2}, {"034_2_001", -3.1}, {"036_2_001", -2}, {"128_0_001", 1.3}, {"128_0_002", 2.5}, {"128_0_004", .5}}; return std::pow(10, db.value(id, 0) / 20); }  // medido con prueba-rse
+double RseBank::trim() const { if (!sf2.isEmpty()) return std::pow(10, db / 20); static const QMap<QString, double> db{{"024_1_001", 6.7}, {"024_1_002", 4.7}, {"025_1_001", 3.5}, {"025_1_002", 3.6}, {"026_1_001", -2.4}, {"027_1_001", 2.8}, {"027_1_002", .2}, {"033_1_001", -3.2}, {"033_2_002", -4.7}, {"033_2_003", -5.1}, {"033_2_004", -7.2}, {"034_2_001", -3.1}, {"036_2_001", -2}, {"128_0_001", 1.3}, {"128_0_002", 2.5}, {"128_0_004", .5}}; return std::pow(10, db.value(id, 0) / 20); }  // medido con prueba-rse
 
 int rseDownload(QString *err) {
-    if (QStandardPaths::findExecutable("innoextract").isEmpty()) { *err = "Para abrir los instaladores falta innoextract: sudo dnf install innoextract"; return 0; } if (!QDir().mkpath(rseDir())) { *err = "No pude crear " + rseDir(); return 0; }
-    QTemporaryDir t(rseDir() + "/.bajar-XXXXXX"); QStringList got; for (auto n : {"RSE_GUITARS.exe", "RSE_BASSES.exe", "RSE_DRUMS.exe"}) { const QString to = t.filePath(n); QProcess q; q.start("curl", {"--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https", "--retry", "2", "--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "60", "--max-filesize", "600000000", "-o", to, QString("https://downloads.guitar-pro.com/gp5/") + n}); if (!q.waitForStarted() || !q.waitForFinished(-1) || q.exitCode() != 0) { *err = QString("No pude bajar %1: %2").arg(n, QString::fromUtf8(q.readAllStandardError()).trimmed().left(200)); break; } got << to; }
+    for (auto x : {"innoextract", "curl"}) if (toolPath(x).isEmpty()) { *err = toolMissing(x); return 0; } if (!QDir().mkpath(rseDir())) { *err = "No pude crear " + rseDir(); return 0; }
+    QTemporaryDir t(rseDir() + "/.bajar-XXXXXX"); QStringList got; for (auto n : {"RSE_GUITARS.exe", "RSE_BASSES.exe", "RSE_DRUMS.exe"}) { const QString to = t.filePath(n); QProcess q; q.start(toolPath("curl"), {"--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https", "--retry", "2", "--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "60", "--max-filesize", "600000000", "-o", to, QString("https://downloads.guitar-pro.com/gp5/") + n}); if (!q.waitForStarted() || !q.waitForFinished(-1) || q.exitCode() != 0) { *err = QString("No pude bajar %1: %2").arg(n, QString::fromUtf8(q.readAllStandardError()).trimmed().left(200)); break; } got << to; }
     if (got.isEmpty()) return 0; QString e; const int n = rseImport(got, &e); if (err->isEmpty()) *err = e; return n;
 }
 static QString title(const QString &ini) { QFile f(ini); if (f.open(QIODevice::ReadOnly)) for (auto &l : QString::fromLatin1(f.readAll()).split('\n')) if (l.trimmed().startsWith("name=", Qt::CaseInsensitive)) return l.trimmed().mid(5).trimmed(); return {}; }
@@ -102,7 +107,7 @@ int rseImport(const QStringList &files, QString *err) {
         if (!same.isEmpty()) to = same; else for (int k = 1; QFile::exists(to + ".fsb") && k < 1000; ++k) to = rseDir() + "/" + kind + QString::number(k).rightJustified(3, '0');
         for (auto x : {".fsb", ".ini"}) { const QString src = i.path() + "/" + i.completeBaseName() + x; if (QFile::exists(to + x) && !QFile::remove(to + x)) { *err = "No pude reemplazar " + to + x; return; } if (!QFile::copy(src, to + x)) { *err = "No pude copiar " + i.fileName(); return; } } ++n; };
     for (auto &p : files) {
-        if (p.endsWith(".fsb", Qt::CaseInsensitive)) { take(p); continue; } const QString exe = QStandardPaths::findExecutable("innoextract"); if (exe.isEmpty()) { *err = "Para abrir los instaladores .exe falta innoextract: sudo dnf install innoextract"; break; }
+        if (p.endsWith(".fsb", Qt::CaseInsensitive)) { take(p); continue; } const QString exe = toolPath("innoextract"); if (exe.isEmpty()) { *err = toolMissing("innoextract"); break; }
         QTemporaryDir t(rseDir() + "/.importar-XXXXXX"); QProcess q; q.start(exe, {"-s", "-d", t.path(), QFileInfo(p).absoluteFilePath()}); if (!q.waitForFinished(-1) || q.exitStatus() != QProcess::NormalExit || q.exitCode() != 0) { *err = QFileInfo(p).fileName() + ": " + QString::fromUtf8(q.readAllStandardError()).trimmed().left(300); continue; }
         const int was = n; QDirIterator it(t.path(), {"*.fsb"}, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories); while (it.hasNext()) take(it.next()); if (n == was && err->isEmpty()) *err = QFileInfo(p).fileName() + " no trae bancos RSE de Guitar Pro 5.";
     }

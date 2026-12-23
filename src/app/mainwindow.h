@@ -36,7 +36,7 @@ private:
     void current(), refresh(), tick(), reload();
     void togglePlay(bool fromStart = false), updateLoop(), palette_(), trainer();
     double tickFor(int bar, double t) const;
-    void importRse(const QStringList &files, bool download = false), autosave(), loadAudio(Document *), addAudio(), panels();
+    void freeSounds(), importRse(const QStringList &files, bool download = false), autosave(), loadAudio(Document *), addAudio(), panels();
     QMap<QString, QAction *> m_actions; QMap<QString, On> m_on; QMap<QString, QAction *> m_chars; QList<QAction *> m_needDoc, m_all;
     std::unique_ptr<Engine> m_engine; Document *m_loaded = nullptr;
     QTabWidget *m_tabs; QStackedWidget *m_stack; QWidget *m_start; QListWidget *m_recent; QSplitter *m_split, *m_vsplit;

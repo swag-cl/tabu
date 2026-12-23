@@ -1,0 +1,10 @@
+[Icon Theme]
+Name=tabu-dark
+Comment=Iconos Breeze (KDE, LGPL-3.0-or-later)
+Directories=22
+
+[22]
+Size=22
+MinSize=8
+MaxSize=256
+Type=Scalable

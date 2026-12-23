@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala Tabú en ~/.local. Uso: ./install.sh [--con-rse | --quitar]
+# Instala Tabú en ~/.local. Uso: ./install.sh [--con-sonidos] [--con-rse] | --quitar
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 prefix="${PREFIX:-$HOME/.local}"
@@ -11,8 +11,8 @@ refresh() {
     if command -v kbuildsycoca6 >/dev/null; then kbuildsycoca6 >/dev/null 2>&1 || true; fi
 }
 
-rse=0
-case "${1:-}" in
+rse=0; libres=0
+for a in "$@"; do case "$a" in
     --quitar)
         rm -f "$prefix/bin/tabu" "$prefix/share/applications/$app.desktop" "$prefix/share/mime/packages/$app.xml" \
             "$prefix/share/icons/hicolor/scalable/apps/$app.svg"
@@ -20,15 +20,15 @@ case "${1:-}" in
         echo "Tabú se quitó. Tus respaldos y los bancos de sonido siguen en ~/.local/share/tabu y ~/.cache/tabu."
         exit 0 ;;
     --con-rse) rse=1 ;;
-    "") ;;
-    *) echo "Uso: ./install.sh [--con-rse | --quitar]" >&2; exit 2 ;;
-esac
+    --con-sonidos) libres=1 ;;
+    *) echo "Uso: ./install.sh [--con-sonidos] [--con-rse] | --quitar" >&2; exit 2 ;;
+esac; done
 
 if ! command -v dnf >/dev/null; then
     echo "Este script es para Fedora. En otra distribución, mira «Compilar a mano» en el README." >&2
     exit 1
 fi
-need=(cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtsvg-devel zlib-devel fluidsynth-devel rubberband-devel
+need=(cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtsvg-devel zlib-devel xz-devel fluidsynth-devel rubberband-devel
     fluid-soundfont-gm innoextract curl shared-mime-info desktop-file-utils)
 command -v ffmpeg >/dev/null || need+=(ffmpeg-free)
 missing=()
@@ -42,6 +42,7 @@ cmake -G Ninja -S . -B build-install -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_
 cmake --build build-install
 cmake --install build-install --strip
 refresh
+if ((libres)); then QT_QPA_PLATFORM=offscreen "$prefix/bin/tabu" --bajar-libres; fi
 if ((rse)); then QT_QPA_PLATFORM=offscreen "$prefix/bin/tabu" --bajar-rse; fi
 echo
 echo "Listo. Abre Tabú desde el menú de aplicaciones o con: $prefix/bin/tabu"

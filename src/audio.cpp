@@ -1,4 +1,5 @@
 #include "audio.h"
+#include "platform.h"
 #include <QFile>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -7,7 +8,7 @@
 #include <cstring>
 #include <rubberband/rubberband-c.h>
 
-static bool ffmpeg(const QStringList &a, QString *err) { QProcess p; p.start("ffmpeg", QStringList{"-y", "-nostdin", "-loglevel", "error"} + a); if (!p.waitForStarted()) { *err = "Falta ffmpeg para leer el audio."; return false; } p.waitForFinished(-1); if (p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0) return true; *err = "No pude leer el audio: " + QString::fromUtf8(p.readAllStandardError()).left(300); return false; }
+static bool ffmpeg(const QStringList &a, QString *err) { QProcess p; p.start(toolPath("ffmpeg"), QStringList{"-y", "-nostdin", "-loglevel", "error"} + a); if (!p.waitForStarted()) { *err = toolMissing("ffmpeg"); return false; } p.waitForFinished(-1); if (p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0) return true; *err = "No pude leer el audio: " + QString::fromUtf8(p.readAllStandardError()).left(300); return false; }
 std::shared_ptr<const Pcm> decodeAudio(const QByteArray &d, const QString &suf, QString *err) {
     QTemporaryDir t; const QString in = t.filePath("a." + suf), out = t.filePath("a.f32"); { QFile f(in); if (!f.open(QIODevice::WriteOnly) || f.write(d) != d.size()) { *err = f.errorString(); return {}; } } if (!ffmpeg({"-i", in, "-vn", "-ac", "2", "-ar", "48000", "-f", "f32le", out}, err)) return {};
     QFile f(out); if (!f.open(QIODevice::ReadOnly)) { *err = f.errorString(); return {}; } const QByteArray b = f.readAll(); const size_t n = b.size() / 8; auto p = std::make_shared<Pcm>(); p->l.resize(n); p->r.resize(n); for (size_t i = 0; i < n; ++i) { float v[2]; std::memcpy(v, b.constData() + i * 8, 8); p->l[i] = v[0]; p->r[i] = v[1]; }

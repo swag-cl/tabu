@@ -115,6 +115,7 @@ La primera columna marca lo que se ve en la captura (📷): ese es el mínimo.
 | 📷 | Velocidad de 10 a 300 %, tempo fijo y progresiva | ✅ | |
 | 📷 | Varios sonidos por pista | ✅ | Se agregan, renombran y cambian desde el cursor |
 | 📷 | Sonidos MIDI | ✅ | 128 instrumentos, con el banco del sistema |
+| | Sonidos libres de FreePats (guitarras, bajos, batería y pianos) | ✅ | Se bajan desde la app. Ver [SONIDOS.md](SONIDOS.md) |
 | 📷 | RSE: instrumentos muestreados de Arobas | 🟡 | Se importan los bancos RSE de Guitar Pro 5 (guitarras, bajos y baterías) desde los instaladores o bajándolos del servidor de Arobas. Los de GP6 en adelante, no. Sin bancos suena General MIDI |
 | 📷 | Cadena de efectos, amplis y pedales | ✅ | 34 efectos, seis por sonido, y 13 cadenas listas. Son modelos propios: no suenan idénticos a los de Guitar Pro |
 | 📷 | Ecualizador por pista y masterización | ✅ | |

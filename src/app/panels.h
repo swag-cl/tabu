@@ -124,7 +124,7 @@ public:
     void refresh();
     void showTrack(bool focusName = false), showSong();
 signals:
-    void tuningRequested();
+    void tuningRequested(); void soundsRequested();
 private:
     struct Ui; Ui *u;
     int m_sel = 0, m_track = -1, m_at = -1;  // sonido elegido en la lista
