@@ -9,6 +9,7 @@
 #include "playback.h"
 #include <QAbstractButton>
 #include <QApplication>
+#include <QSettings>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QMenu>
@@ -27,7 +28,7 @@ static QString check(const Document &d) {
     if (d.cur.bar >= s.bars.size() || !d.beat() && d.cur.voice == 0) return "cursor"; return {};
 }
 int main(int c, char **v) { // azar semilla segundos archivo…
-    QTemporaryDir cfg; qputenv("XDG_CONFIG_HOME", cfg.path().toUtf8()); qputenv("XDG_DATA_HOME", cfg.path().toUtf8()); QApplication app(c, v); QApplication::setApplicationName(APP_ID "-prueba"); QRandomGenerator rnd(atoi(v[1])); MainWindow w; w.engine().master = 0; w.resize(1400, 900); w.show(); if (auto *in = w.findChild<Inspector *>()) QObject::disconnect(in, &Inspector::soundsRequested, nullptr, nullptr); QStringList log; int dialogs = 0, bad = 0, rt = 0, n = 0;
+    QTemporaryDir cfg; qputenv("XDG_CONFIG_HOME", cfg.path().toUtf8()); qputenv("XDG_DATA_HOME", cfg.path().toUtf8()); QApplication app(c, v); QApplication::setApplicationName(APP_ID "-prueba"); QRandomGenerator rnd(atoi(v[1])); QSettings().setValue("ventana", QByteArray()); QSettings().setValue("ver/instrumento", true); MainWindow w; w.engine().master = 0; w.resize(1400, 900); w.show(); if (auto *in = w.findChild<Inspector *>()) QObject::disconnect(in, &Inspector::soundsRequested, nullptr, nullptr); QStringList log; int dialogs = 0, bad = 0, rt = 0, n = 0;
     QTimer t; t.setInterval(5); QObject::connect(&t, &QTimer::timeout, [&] { if (auto *m = QApplication::activeModalWidget()) { ++dialogs; if (auto *bb = m->findChild<QDialogButtonBox *>()) { auto bs = bb->buttons(); bs[rnd.bounded(bs.size())]->click(); } else if (auto *q = qobject_cast<QDialog *>(m)) q->reject(); } else if (auto *p = qobject_cast<QDialog *>(QApplication::activePopupWidget())) p->reject(); }); t.start();
     const QSet<QString> skip{"nuevo", "abrir", "guardar", "guardar-como", "cerrar", "imprimir", "salir", "pantalla", "exportar-pdf", "exportar-png", "exportar-svg", "exportar-mid", "exportar-wav", "exportar-txt", "tocar", "tocar-inicio", "bajar-rse", "importar-rse", "sonidos-libres"}; QList<QAction *> as; for (auto *a : w.findChildren<QAction *>()) if (!a->objectName().isEmpty() && !skip.contains(a->objectName())) as << a;
     if (c > 3) for (int i = 3; i < c; ++i) w.open(v[i]); else w.newScore("banda"); auto *d = w.doc(); auto *s = w.view(); QElapsedTimer e; e.start(); QByteArray first = dumpJson(d->score());

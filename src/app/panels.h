@@ -100,7 +100,7 @@ public:
     void setSounding(const BeatRef &r, bool on);  // durante la reproducción
     void setScale(int root, const QList<int> &steps) { m_root = root; m_scale = steps; update(); }
     QSize sizeHint() const override { return {900, 170}; }
-    QSize minimumSizeHint() const override { return {500, 130}; }
+    QSize minimumSizeHint() const override { return {360, 110}; }
 protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;

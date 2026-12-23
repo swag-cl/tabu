@@ -6,6 +6,7 @@
 #include "formats.h"
 #include "rse.h"
 #include <QApplication>
+#include <QSettings>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QListWidget>
@@ -22,7 +23,7 @@ static int fails = 0, checks = 0;
 int main(int c, char **v) { // interfaz carpeta_corpus carpeta_salida
     setvbuf(stdout, nullptr, _IOLBF, 0);
     QTemporaryDir cfg; qputenv("XDG_CONFIG_HOME", cfg.path().toUtf8()); qputenv("XDG_DATA_HOME", cfg.path().toUtf8()); QApplication app(c, v); QIcon::setThemeSearchPaths({"/usr/share/icons", ":/icons"}); QIcon::setThemeName("breeze"); QApplication::setApplicationName(APP_ID "-prueba"); const QString in = v[1], out = v[2];
-    MainWindow w; w.engine().master = 0; w.resize(1600, 980); w.show(); QTest::qWait(150); w.grab().save(out + "/ui-inicio.png");
+    QSettings().setValue("ventana", QByteArray()); QSettings().setValue("ver/instrumento", true); MainWindow w; w.engine().master = 0; w.resize(1600, 980); w.show(); QTest::qWait(150); w.grab().save(out + "/ui-inicio.png");
     w.newScore("distorsion"); auto *d = w.doc(); auto *s = w.view(); CHECK(d); auto key = [&](Qt::Key k, Qt::KeyboardModifiers m = {}) { QTest::keyClick(s, k, m); }; auto type = [&](const char *t) { for (; *t; ++t) QTest::keyClick(s, *t); };
     CHECK(d->string == 5); w.action("dur-8")->trigger(); type("5"); CHECK(d->beat()->notes.size() == 1 && d->note()->fret == 5 && d->beat()->dur == 8); key(Qt::Key_Right); type("12"); CHECK(d->note() && d->note()->fret == 12); CHECK(d->bar().voices[0].beats.size() == 2);
     type("h"); CHECK(d->note()->hopoOrigin); key(Qt::Key_Right); type("7"); CHECK(d->note()->hopoDest); type("p"); CHECK(d->note()->palmMute); type("p"); CHECK(!d->note()->palmMute); w.action("deshacer")->trigger(); CHECK(d->note()->palmMute); w.action("rehacer")->trigger(); CHECK(!d->note()->palmMute);
