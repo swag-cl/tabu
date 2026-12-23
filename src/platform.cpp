@@ -29,7 +29,7 @@ QByteArrayList nativePaths(const QString &f) {
 }
 QList<const char *> audioDrivers() {
 #ifdef Q_OS_WIN
-    return {"wasapi", "dsound", "waveout"};
+    return {"wasapi", "dsound"};  // sin waveout: FluidSynth puede quedarse esperando para siempre si no hay dónde sonar
 #else
     return {"pipewire", "pulseaudio", "alsa"};
 #endif
