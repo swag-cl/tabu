@@ -1,0 +1,5 @@
+#pragma once
+#define APP_NAME "@APP_NAME@"
+#define APP_ID "@APP_ID@"
+#define APP_DESKTOP "@APP_DESKTOP@"
+#define APP_VERSION "@PROJECT_VERSION@"

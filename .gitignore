@@ -4,3 +4,4 @@ build-install/
 data/sounds/
 *.fsb
 *.sf2
+__pycache__/
