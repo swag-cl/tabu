@@ -1,0 +1,6 @@
+build/
+build-install/
+# Bancos de sonido propietarios: no se publican
+data/sounds/
+*.fsb
+*.sf2

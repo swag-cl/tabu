@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-guitar-pro">
+    <comment>Guitar Pro tablature</comment>
+    <comment xml:lang="es">Tablatura de Guitar Pro</comment>
+    <glob pattern="*.gp"/><glob pattern="*.gpx"/><glob pattern="*.gp5"/><glob pattern="*.gp4"/><glob pattern="*.gp3"/>
+  </mime-type>
+</mime-info>

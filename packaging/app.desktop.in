@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=@APP_NAME@
+GenericName=Editor de tablaturas
+Comment=Abre, edita y reproduce tablaturas de Guitar Pro
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/@APP_ID@ %F
+Icon=@APP_DESKTOP@
+Terminal=false
+Categories=AudioVideo;Audio;Music;Qt;
+MimeType=application/x-guitar-pro;
+Keywords=guitarra;tablatura;partitura;tab;gp;gp5;gpx;
+StartupWMClass=@APP_DESKTOP@
